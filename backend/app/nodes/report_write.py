@@ -78,6 +78,62 @@ def _append_signal_diagnostics(lines: list[str], state: GraphState) -> None:
         lines.append("- Suggested recovery actions: " + ", ".join(actions))
 
 
+_SOLO_VERDICT_LABEL = {
+    "solo_quick": "quick solo build",
+    "solo_possible": "possible for one person",
+    "not_solo": "not a solo fit",
+}
+
+
+def _solo_ranking_lines(cards: list[dict], solo_by_opp: dict[str, dict]) -> list[str]:
+    """Cards ranked by solo-founder fit, so the quick solo wins come first."""
+    if not solo_by_opp:
+        return []
+    ranked = sorted(
+        cards,
+        key=lambda card: int(solo_by_opp.get(str(card.get("opportunity_id")), {}).get("score", -1)),
+        reverse=True,
+    )
+    lines = [
+        "## Solo-Founder Ranking",
+        "",
+        "Deterministic score from build and distribution feasibility, migration cost, a self-serve "
+        "product form, direct payment evidence (bounties, \"would pay\"), and penalties for "
+        "high-touch sales. A ranking aid, not validation.",
+        "",
+        "| Rank | Opportunity | Solo fit | Verdict | Payment evidence |",
+        "|---|---|---|---|---|",
+    ]
+    for rank, card in enumerate(ranked, 1):
+        fit = solo_by_opp.get(str(card.get("opportunity_id")), {})
+        payment = []
+        if fit.get("bounty_issues"):
+            payment.append(f"bounty x{fit['bounty_issues']}")
+        if fit.get("explicit_payment_issues"):
+            payment.append(f"would-pay x{fit['explicit_payment_issues']}")
+        title = str(card.get("title") or card.get("opportunity_id")).replace("|", "\\|")
+        lines.append(
+            f"| {rank} | {title} | {fit.get('score', '?')} "
+            f"| {_SOLO_VERDICT_LABEL.get(str(fit.get('verdict')), 'unscored')} "
+            f"| {', '.join(payment) or 'none'} |"
+        )
+    lines.append("")
+    return lines
+
+
+def _solo_fit_lines(fit: dict | None) -> list[str]:
+    if not fit:
+        return []
+    lines = [
+        "#### Solo-Founder Fit",
+        f"- Score: {fit.get('score')} ({_SOLO_VERDICT_LABEL.get(str(fit.get('verdict')), 'unscored')})",
+    ]
+    lines += [f"- For: {reason}" for reason in fit.get("reasons") or []]
+    lines += [f"- Against: {blocker}" for blocker in fit.get("blockers") or []]
+    lines.append("")
+    return lines
+
+
 def _render_real_report(state: GraphState) -> str:
     cards = state.get("validated_cards") or []
     evidence_by_id = _evidence_lookup(state)
@@ -88,6 +144,7 @@ def _render_real_report(state: GraphState) -> str:
     alternatives_by_opp = _items_by_opp(state.get("competitor_alternatives") or [])
     outreach_by_opp = _items_by_opp(state.get("outreach_targets") or [])
     plans_by_opp = _one_by_opp(state.get("validation_plans") or [])
+    solo_by_opp = _one_by_opp(state.get("solo_fits") or [])
     errors = state.get("errors") or []
 
     lines = [
@@ -105,8 +162,9 @@ def _render_real_report(state: GraphState) -> str:
         f"- Agent reviews: {sum(len(items) for items in reviews_by_opp.values())}",
         f"- Errors: {len(errors)}",
         "",
-        "## Opportunity Cards",
     ]
+    lines.extend(_solo_ranking_lines(cards, solo_by_opp))
+    lines.append("## Opportunity Cards")
 
     if not cards:
         lines.append("")
@@ -153,9 +211,10 @@ def _render_real_report(state: GraphState) -> str:
                 f"- Signal: {wtp.get('signal_summary', 'Payment hypothesis remains weak until validated.')}",
                 f"- Reason: {wtp.get('reason', 'No explicit payment signal found.')}",
                 "",
-                "#### Current Alternatives",
             ]
         )
+        lines.extend(_solo_fit_lines(solo_by_opp.get(opportunity_id)))
+        lines.append("#### Current Alternatives")
         for alternative in alternatives[:3]:
             lines.append(
                 f"- {alternative.get('name')}: {alternative.get('limitation')} "

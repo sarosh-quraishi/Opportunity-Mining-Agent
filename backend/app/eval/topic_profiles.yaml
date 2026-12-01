@@ -184,3 +184,43 @@ profiles:
       - cost
       - metrics
       - alerts
+
+  solopreneur:
+    label: Solopreneur Quick Wins
+    description: >-
+      Small, buildable gaps one person can ship and sell self-serve: explicit
+      willingness to pay, attached bounties, "is there a tool" asks, recurring
+      manual workarounds, and popular plugin/integration requests. Pair with a
+      topic (e.g. "github actions", "obsidian", "home assistant").
+    aliases:
+      - solopreneur
+      - indie hacker
+      - solo founder
+    default_per_query: 6
+    default_max_issues: 60
+    global_first: true
+    promote_payment_signals: true
+    queries:
+      - '{topic} "would pay" type:issue'
+      - '{topic} "willing to pay" type:issue'
+      - '{topic} "paid version" type:issue'
+      - '{topic} "is there a tool" type:issue'
+      - '{topic} label:bounty type:issue state:open'
+      - '{topic} algora bounty type:issue state:open'
+      - '{topic} workaround script manually type:issue state:open'
+      - '{topic} plugin OR extension OR integration request type:issue state:open comments:>5'
+    quality_keywords:
+      - pay
+      - paid
+      - bounty
+      - pricing
+      - workaround
+      - manually
+      - script
+      - plugin
+      - extension
+      - integration
+      - "is there a tool"
+      - alternative
+      - automate
+      - request

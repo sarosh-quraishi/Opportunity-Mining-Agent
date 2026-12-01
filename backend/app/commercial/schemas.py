@@ -72,3 +72,13 @@ class StartupMemo(BaseModel):
     validation_plan: list[str]
     risks: list[str]
     final_decision: Literal["build", "validate", "watch", "reject"]
+
+
+class SoloFit(BaseModel):
+    opportunity_id: str
+    score: int
+    verdict: Literal["solo_quick", "solo_possible", "not_solo"]
+    reasons: list[str]
+    blockers: list[str]
+    bounty_issues: int = 0
+    explicit_payment_issues: int = 0

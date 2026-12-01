@@ -25,6 +25,15 @@ class TopicProfile(BaseModel):
     quality_keywords: list[str] = Field(default_factory=list)
     default_per_query: int = 5
     default_max_issues: int = 24
+    # Cross-repo issue search is the primary source (not a backup to the
+    # selected repos): it gets the full issue budget and its results rank
+    # ahead of selected-repo issues, which only fill leftover budget. For
+    # profiles whose signal lives across many repos, e.g. "would pay" or
+    # bounty issues.
+    global_first: bool = False
+    # Issues with a bounty or an explicit "would pay" are classified high value
+    # and extracted first, whatever the production-pain classifier says.
+    promote_payment_signals: bool = False
 
     def render_queries(self, topic: str) -> list[str]:
         return [query.format(topic=topic) for query in self.queries]
