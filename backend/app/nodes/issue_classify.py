@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from app.commercial.wtp_signal import direct_payment_signal
 from app.config import get_settings
 from app.context.builders import build_context_packet
 from app.graph.state import GraphState
@@ -156,6 +157,44 @@ def classify_issue(issue: dict) -> dict:
     }
 
 
+_PAYMENT_CATEGORY = {
+    "bounty": "direct payment signal: bounty attached",
+    "explicit_payment": "direct payment signal: user would pay",
+}
+
+
+def promote_payment_signals(classified: list[dict]) -> list[dict]:
+    """Force issues carrying a real payment signal to high value, and put them first.
+
+    The classifier is tuned for production pain, so it files "would pay" asks
+    and bounty-backed feature requests as low-value feature noise. For profiles
+    hunting solo-founder opportunities those are the strongest evidence there
+    is. Noise (token bounty farms, pricing-experiment issues) is excluded by
+    `direct_payment_signal`. Ordering matters: pain extraction keeps only the
+    first N high-value issues.
+    """
+    promoted: list[dict] = []
+    rest: list[dict] = []
+    for issue in classified:
+        signal = direct_payment_signal(issue)
+        if not signal:
+            rest.append(issue)
+            continue
+        promoted.append(
+            {
+                **issue,
+                "value_level": "high_value",
+                "value_class": "high_value",
+                "category": _PAYMENT_CATEGORY[signal],
+                "reason": f"{_PAYMENT_CATEGORY[signal]} (classifier said: {issue.get('category')})",
+                "should_extract_pain": True,
+                "payment_signal": signal,
+            }
+        )
+    promoted.sort(key=lambda issue: issue["payment_signal"] != "bounty")  # bounties first
+    return promoted + rest
+
+
 def _trace_llm_call(
     state: GraphState,
     *,
@@ -258,6 +297,8 @@ def issue_classify(state: GraphState) -> GraphState:
         }
         for issue in classified
     ]
+    if (state.get("benchmark_profile") or {}).get("promote_payment_signals"):
+        classified = promote_payment_signals(classified)
     high = [issue for issue in classified if issue.get("value_class") == "high_value"]
     low = [issue for issue in classified if issue.get("value_class") == "low_value"]
     quality_score = len(high) / max(1, len(classified))

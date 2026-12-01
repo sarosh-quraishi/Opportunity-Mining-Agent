@@ -83,6 +83,7 @@ class GraphState(TypedDict, total=False):
 
     buyer_hypotheses: list[dict]
     wtp_signals: list[dict]
+    solo_fits: list[dict]
     competitor_alternatives: list[dict]
     outreach_targets: list[dict]
     validation_plans: list[dict]

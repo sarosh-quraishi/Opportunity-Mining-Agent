@@ -41,6 +41,7 @@ from app.nodes.startup_memo import startup_memo
 from app.nodes.topic_cluster import topic_cluster
 from app.nodes.validation_plan import validation_plan
 from app.nodes.wtp_signal_detect import wtp_signal_detect
+from app.nodes.solo_fit_score import solo_fit_score
 
 
 NodeFn = Callable[[GraphState], GraphState]
@@ -217,6 +218,7 @@ def build_graph(trace_logger: JsonTraceLogger | None = None):
     graph.add_node("debate", _trace_node("debate", debate))
     graph.add_node("buyer_hypothesis", _trace_node("buyer_hypothesis", buyer_hypothesis))
     graph.add_node("wtp_signal_detect", _trace_node("wtp_signal_detect", wtp_signal_detect))
+    graph.add_node("solo_fit_score", _trace_node("solo_fit_score", solo_fit_score))
     graph.add_node("competitor_scan", _trace_node("competitor_scan", competitor_scan))
     graph.add_node("outreach_targets", _trace_node("outreach_targets", outreach_targets))
     graph.add_node("validation_plan", _trace_node("validation_plan", validation_plan))
@@ -268,7 +270,8 @@ def build_graph(trace_logger: JsonTraceLogger | None = None):
     )
     graph.add_edge("debate", "buyer_hypothesis")
     graph.add_edge("buyer_hypothesis", "wtp_signal_detect")
-    graph.add_edge("wtp_signal_detect", "competitor_scan")
+    graph.add_edge("wtp_signal_detect", "solo_fit_score")
+    graph.add_edge("solo_fit_score", "competitor_scan")
     graph.add_edge("competitor_scan", "outreach_targets")
     graph.add_edge("outreach_targets", "validation_plan")
     graph.add_edge("validation_plan", "final_judge")

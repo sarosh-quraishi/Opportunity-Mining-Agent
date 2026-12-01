@@ -62,10 +62,14 @@ def _annotate_issue(issue: dict[str, Any], *, source: str, selected_repos: set[s
     }
 
 
-def _anchored_issue_score(issue: dict[str, Any], search_plan: dict, selected_repos: set[str]) -> float:
+def _anchored_issue_score(
+    issue: dict[str, Any], search_plan: dict, selected_repos: set[str], *, global_first: bool = False
+) -> float:
     score = float(score_issue_for_plan(issue, search_plan))
     repo_key = _repo_key(issue)
-    if repo_key and repo_key in selected_repos:
+    if global_first:
+        pass  # cross-repo search is the primary source: no anchoring bias
+    elif repo_key and repo_key in selected_repos:
         score += SELECTED_REPO_SCORE_BOOST
     elif issue.get("retrieval_source") == "global_issue_search":
         score -= GLOBAL_ONLY_SCORE_PENALTY
@@ -74,9 +78,22 @@ def _anchored_issue_score(issue: dict[str, Any], search_plan: dict, selected_rep
     return score
 
 
-def rank_issues_for_plan(issues: list[dict], search_plan: dict, selected_repos: list[dict]) -> list[dict]:
+def rank_issues_for_plan(
+    issues: list[dict], search_plan: dict, selected_repos: list[dict], *, global_first: bool = False
+) -> list[dict]:
     selected_keys = _selected_repo_keys(selected_repos)
     deduped = {issue["url"]: issue for issue in issues if issue.get("url")}
+    if global_first:
+        # The profile's own cross-repo queries are the primary evidence;
+        # selected-repo issues only fill whatever budget is left.
+        return sorted(
+            deduped.values(),
+            key=lambda issue: (
+                issue.get("retrieval_source") == "global_issue_search",
+                _anchored_issue_score(issue, search_plan, selected_keys, global_first=True),
+            ),
+            reverse=True,
+        )
     return sorted(
         deduped.values(),
         key=lambda issue: _anchored_issue_score(issue, search_plan, selected_keys),
@@ -166,10 +183,13 @@ def issue_collect(state: GraphState) -> GraphState:
             )
 
         search_plan = state.get("search_plan") or {}
+        global_first = bool((state.get("benchmark_profile") or {}).get("global_first"))
         global_queries = state.get("global_issue_queries") or search_plan.get("global_issue_queries") or []
         if global_queries:
             max_issues = int(search_plan.get("max_issues") or 80)
             global_budget, per_query = _global_issue_budget(max_issues, len(issues), len(global_queries))
+            if global_first:
+                global_budget = max_issues
             per_query = int(state.get("benchmark_per_query") or per_query)
             result = runner.run(
                 client.search_issues,
@@ -200,6 +220,7 @@ def issue_collect(state: GraphState) -> GraphState:
                 issues,
                 state.get("search_plan") or {},
                 state.get("selected_repos") or [],
+                global_first=global_first,
             )[: int((state.get("search_plan") or {}).get("max_issues") or 80)]
             issue_urls = [issue.get("url") for issue in issues if issue.get("url")]
             issue_url_order = {url: idx for idx, url in enumerate(issue_urls)}

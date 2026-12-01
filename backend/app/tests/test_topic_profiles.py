@@ -25,3 +25,24 @@ def test_list_profiles_includes_benchmark_profiles():
     assert "rag_evaluation" in profiles
     assert "mcp_tools" in profiles
     assert "generic" in profiles
+
+
+def test_solopreneur_profile_targets_payment_and_bounty_signals():
+    profile = list_profiles()["solopreneur"]
+    queries = profile.render_queries("obsidian")
+    assert all(query.startswith("obsidian ") for query in queries)
+    assert any('"would pay"' in query for query in queries)
+    assert any("label:bounty" in query for query in queries)
+    assert resolve_profile(topic="indie hacker").profile_id == "solopreneur"
+
+
+def test_only_solopreneur_profile_is_global_first():
+    profiles = list_profiles()
+    assert profiles["solopreneur"].global_first is True
+    assert not any(p.global_first for pid, p in profiles.items() if pid != "solopreneur")
+
+
+def test_only_solopreneur_profile_promotes_payment_signals():
+    profiles = list_profiles()
+    assert profiles["solopreneur"].promote_payment_signals is True
+    assert not any(p.promote_payment_signals for pid, p in profiles.items() if pid != "solopreneur")
